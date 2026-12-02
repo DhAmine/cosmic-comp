@@ -35,7 +35,7 @@ use smithay::{
 };
 use wayland_backend::server::{GlobalId, ObjectId};
 
-use crate::utils::prelude::{RectExt, RectGlobalExt, RectLocalExt};
+use crate::utils::prelude::{Global, RectExt, RectGlobalExt, RectLocalExt};
 
 use super::{
     toplevel_info::{
@@ -94,6 +94,7 @@ impl OverlapNotifyState {
         W: Window + 'static,
     {
         let active_workspaces: Vec<_> = state.active_workspaces().collect();
+        let moving_windows = state.moving_windows();
         for output in state.outputs() {
             let map = layer_map_for_output(&output);
 
@@ -113,11 +114,17 @@ impl OverlapNotifyState {
                             .as_local()
                             .to_global(&output);
 
-                        for window in
+                        for (window, window_geo) in
                             state
                                 .toplevel_info_state()
                                 .registered_toplevels()
-                                .filter(|w| {
+                                .filter_map(|w| {
+                                    if let Some((_, geometry)) =
+                                        moving_windows.iter().find(|(window, _)| window == w)
+                                    {
+                                        return Some((w, *geometry));
+                                    }
+
                                     let state = w
                                         .user_data()
                                         .get::<ToplevelState>()
@@ -125,14 +132,18 @@ impl OverlapNotifyState {
                                         .lock()
                                         .unwrap();
 
-                                    w.is_sticky()
+                                    if w.is_sticky()
                                         || active_workspaces.iter().any(|active_workspace| {
                                             state.in_workspace(active_workspace)
                                         })
+                                    {
+                                        w.global_geometry().map(|geometry| (w, geometry))
+                                    } else {
+                                        None
+                                    }
                                 })
                         {
-                            if let Some(window_geo) = window.global_geometry()
-                                && let Some(intersection) = layer_geo.intersection(window_geo)
+                            if let Some(intersection) = layer_geo.intersection(window_geo)
                             {
                                 // relative to layer location
                                 let region = Rectangle::new(
@@ -176,6 +187,7 @@ pub trait OverlapNotifyHandler: ToplevelInfoHandler {
     fn overlap_notify_state(&mut self) -> &mut OverlapNotifyState;
     fn layer_surface_from_resource(&self, resource: ZwlrLayerSurfaceV1) -> Option<LayerSurface>;
     fn outputs(&self) -> impl Iterator<Item = Output>;
+    fn moving_windows(&self) -> Vec<(Self::Window, Rectangle<i32, Global>)>;
     fn active_workspaces(&self) -> impl Iterator<Item = WorkspaceHandle>;
 }
 

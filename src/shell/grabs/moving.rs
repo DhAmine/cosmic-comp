@@ -109,8 +109,7 @@ impl MoveGrabState {
             0.4
         };
 
-        let mut window_geo = self.window.geometry();
-        window_geo.loc += self.location.to_i32_round() + self.window_offset;
+        let window_geo = self.geometry().as_logical();
         if output
             .geometry()
             .as_logical()
@@ -275,6 +274,12 @@ impl MoveGrabState {
                 .into(),
             )
         }
+    }
+
+    pub fn geometry(&self) -> Rectangle<i32, Global> {
+        let mut geometry = self.window.geometry();
+        geometry.loc += self.location.to_i32_round() + self.window_offset;
+        geometry.as_global()
     }
 
     pub fn element(&self) -> CosmicMapped {
